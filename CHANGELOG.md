@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2 — 2026-12-17
+
+- HTML, EPUB chapters and mail: a DOCTYPE with an internal subset
+  (`<!DOCTYPE html [ … ]>`) no longer leaves `]>` or pieces of its declarations
+  in the text. Entities declared there are still never read or expanded.
+
 ## 0.1.1 — 2026-10-26
 
 - postal-mime 4.0.4 → 4.1.4: fixes GHSA-f2hq-32vh-53cc (quadratic CPU time when

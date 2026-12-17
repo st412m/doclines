@@ -48,6 +48,8 @@ README table.
 
 ## HTML (`html`)
 
+- The prolog DOCTYPE, including a complete internal subset, is dropped; entities declared there are not expanded and stay as written.
+
 - Charset: BOM, then the `contentType` charset, then `<meta charset>` /
   `<meta http-equiv>`, then UTF-8. windows-1252 and the labels mapped to it
   (`latin1`, `iso-8859-1`, `ascii`, `cp1252`, …) are decoded by an own table.

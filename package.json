@@ -1,6 +1,6 @@
 {
   "name": "doclines",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Document bytes to numbered lines of text with section markers: PDF, Word, RTF, HTML, spreadsheets, presentations, OpenDocument, EPUB, FB2, email.",
   "license": "MIT",
   "author": "st412m",

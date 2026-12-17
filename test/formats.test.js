@@ -8,7 +8,7 @@ import { isOle, readOle } from '../src/containers.js';
 import { cleanWordText } from '../src/doc.js';
 import { extract } from '../src/extract.js';
 import { classify, looksLikeHtml, sniff } from '../src/formats.js';
-import { decodeHtml, htmlToText } from '../src/html.js';
+import { decodeHtml, htmlHeadings, htmlToText } from '../src/html.js';
 import { normalizeText, toLines } from '../src/normalize.js';
 import { CMAP_URL, STANDARD_FONT_DATA_URL } from '../src/pdf.js';
 import { rtfToText } from '../src/rtf.js';
@@ -299,3 +299,73 @@ test('maxDocBytes caps the raw document; maxTextBytes caps the extracted text', 
   await assert.rejects(extract(txt, { maxTextBytes: 1000 }), isRefusal('text_too_large', /^file too large: big\.log \(1001 bytes > maxTextBytes 1000\)$/));
   assert.equal((await extract(txt, { maxTextBytes: 1001 })).lines.length, 1);
 });
+
+// ---- prolog DOCTYPE internal subsets ----
+
+const subsetCases = [
+  ['SYSTEM entity', '<!DOCTYPE html [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><p>Hello &xxe; end</p>', ['Hello &xxe; end']],
+  ['literals and comments', '<!DOCTYPE html [<!ENTITY a "x>y"><!ELEMENT p (#PCDATA)><!-- c ]> -->]><p>Hello</p>', ['Hello']],
+  ['XML prolog and processing instructions', '<?xml version="1.0"?><!-- c --><!DOCTYPE html PUBLIC "id" "uri" [<?pi ]> ?><!ENTITY b \']>\'>]\n><title>T &lt;</title>', ['T <']],
+];
+
+for (const [label, html, lines] of subsetCases) {
+  test('DOCTYPE subset: ' + label, async () => {
+    assert.deepEqual((await extract(Buffer.from(html), { name: 'subset.html' })).lines, lines);
+  });
+}
+
+test('DOCTYPE subset: SYSTEM target is never read or expanded', async () => {
+  const target = path.join(tmpDir(), 'entity.txt');
+  const marker = 'ENTITY_TARGET_MUST_NOT_BE_READ';
+  fs.writeFileSync(target, marker);
+  const uri = new URL('file:///' + target.replaceAll('\\', '/')).href;
+  const html = '<!DOCTYPE html [<!ENTITY xxe SYSTEM "' + uri + '">]><p>Hello &xxe; end</p>';
+  const r = await extract(Buffer.from(html), { name: 'xxe.html' });
+  assert.deepEqual(r.lines, ['Hello &xxe; end']);
+  assert.ok(!r.lines.join('\n').includes(marker));
+});
+
+for (const [label, html, lines] of [
+  ['plain declaration and body closers', '<!DOCTYPE html><p>a ]> b</p><pre>]>\nx</pre>', ['a ]> b', ']>', 'x']],
+  ['array expression', '<p>arr[0]]> tail</p>', ['arr[0]]> tail']],
+  ['PUBLIC declaration', '<!DOCTYPE html PUBLIC "id" "uri"><p>Hello</p>', ['Hello']],
+  ['no declaration', '<p>Hello</p>', ['Hello']],
+  ['unclosed literal', '<!DOCTYPE html [\n<!ENTITY a "never closed>\n<html><body><p>Keep me</p></body></html>', ['Keep me']],
+  ['unclosed subset', '<!DOCTYPE html [<!ENTITY a "x"><p>Keep me</p>', ['Keep me']],
+  ['declaration after body text', '<p>Before</p><!DOCTYPE html [<!ENTITY a "x">]><p>After</p>', ['Before', ']>', 'After']],
+]) {
+  test('DOCTYPE untouched: ' + label, () => assert.deepEqual(toLines(htmlToText(html)), lines));
+}
+
+test('DOCTYPE subset: htmlHeadings returns only the real title', () => {
+  const html = '<!DOCTYPE html [<!ENTITY a "><title>x</title>">]><title>Real title</title><h1>Real heading</h1>';
+  assert.deepEqual(htmlHeadings(html), { title: 'Real title', heading: 'Real heading' });
+});
+
+test('DOCTYPE subset: EPUB chapter text and title', async () => {
+  const book = zip([
+    { name: 'mimetype', data: 'application/epub+zip' },
+    { name: 'META-INF/container.xml', data: '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>' },
+    { name: 'book.opf', data: '<package xmlns="http://www.idpf.org/2007/opf"><manifest><item id="c" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>' },
+    { name: 'chapter.xhtml', data: '<!DOCTYPE html [<!ENTITY a "x>y">]><html><head><title>Chapter</title></head><body><p>Hello</p></body></html>' },
+  ]);
+  const r = await extract(book, { name: 'subset.epub' });
+  assert.deepEqual(r.lines, ['Hello']);
+  assert.equal(r.sections[0].label, 'Chapter');
+});
+
+const hostileSize = 2 * 1024 * 1024;
+const hostileRepeat = (s) => s.repeat(Math.ceil(hostileSize / s.length)).slice(0, hostileSize);
+for (const [i, html] of [
+  ...['<!--', '<!-- -->', '<?', ' '].map(hostileRepeat),
+  ...['<', '<!--', '"a" ', '<?'].map((s) => '<!DOCTYPE html [' + hostileRepeat(s)),
+  '<!DOCTYPE html ' + hostileRepeat('"'),
+].entries()) {
+  test('DOCTYPE perf: hostile input ' + i + ' under 1 s per parser', () => {
+    for (const parse of [htmlToText, htmlHeadings]) {
+      const start = performance.now();
+      parse(html);
+      assert.ok(performance.now() - start < 1000, parse.name + ': ' + (performance.now() - start).toFixed(0) + ' ms');
+    }
+  });
+}

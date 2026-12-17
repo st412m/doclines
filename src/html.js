@@ -55,6 +55,61 @@ export function decodeHtml(buf, { contentType = null, name = 'input' } = {}) {
   return { text: new TextDecoder('utf-8').decode(buf), charset: 'utf-8' };
 }
 
+const PROLOG_WS = /[ \t\r\n\f]+/y;
+const DOCTYPE_START = /<!DOCTYPE[ \t\r\n\f]+/iy;
+const SUBSET_END = /\][ \t\r\n\f]*>/y;
+const DECL_CHUNK = /[^<"'\[\]>]+/y;
+const DECL_COMMENT = /<!--[\s\S]*?-->/y;
+const DECL_PI = /<\?[\s\S]*?\?>/y;
+const DECL_DOUBLE = /"[^"]*"/y;
+const DECL_SINGLE = /'[^']*'/y;
+
+function matchEnd(re, text, at) {
+  re.lastIndex = at;
+  return re.test(text) ? re.lastIndex : -1;
+}
+
+// Only a complete internal subset in the prolog is removed.
+function stripInternalDoctype(html) {
+  let at = 0;
+  for (;;) {
+    let re;
+    if (html.startsWith('<!--', at)) re = DECL_COMMENT;
+    else if (html.startsWith('<?', at)) re = DECL_PI;
+    else re = PROLOG_WS;
+    const end = matchEnd(re, html, at);
+    if (end < 0) break;
+    at = end;
+  }
+  const start = at;
+  at = matchEnd(DOCTYPE_START, html, at);
+  if (at < 0) return html;
+  let subset = false;
+  while (at < html.length) {
+    let re;
+    if (html.startsWith('<!--', at)) re = DECL_COMMENT;
+    else if (html.startsWith('<?', at)) re = DECL_PI;
+    else if (html[at] === '"') re = DECL_DOUBLE;
+    else if (html[at] === "'") re = DECL_SINGLE;
+    if (re) {
+      const end = matchEnd(re, html, at);
+      if (end < 0) return html;
+      at = end;
+      continue;
+    }
+    if (!subset) {
+      if (html[at] === '>') return html;
+      if (html[at] === '[') subset = true;
+    } else if (html[at] === ']') {
+      const end = matchEnd(SUBSET_END, html, at);
+      if (end >= 0) return html.slice(0, start) + html.slice(end);
+    }
+    const end = matchEnd(DECL_CHUNK, html, at);
+    at = end < 0 ? at + 1 : end;
+  }
+  return html;
+}
+
 const SKIP = new Set(['script', 'style', 'noscript', 'template', 'svg', 'math']);
 // Elements that may sit in <head>; any other opening tag means the body has started.
 const HEAD_ONLY = new Set(['title', 'meta', 'link', 'base', 'script', 'style', 'noscript', 'template']);
@@ -226,7 +281,7 @@ export function htmlToText(html, { title: withTitle = true } = {}) {
     },
     { decodeEntities: true },
   );
-  parser.write(html);
+  parser.write(stripInternalDoctype(html));
   parser.end();
   while (tables.length) {
     endRow();
@@ -270,7 +325,7 @@ export function htmlHeadings(html) {
     },
     { decodeEntities: true },
   );
-  parser.write(html);
+  parser.write(stripInternalDoctype(html));
   parser.end();
   return { heading, title: title.replace(WS, ' ').trim() || null };
 }
