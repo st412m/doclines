@@ -1,6 +1,6 @@
 {
   "name": "doclines",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Document bytes to numbered lines of text with section markers: PDF, Word, RTF, HTML, spreadsheets, presentations, OpenDocument, EPUB, FB2, email.",
   "license": "MIT",
   "author": "st412m",
@@ -55,11 +55,11 @@
   },
   "dependencies": {
     "@kenjiuno/decompressrtf": "0.1.4",
-    "@kenjiuno/msgreader": "1.28.0",
+    "@kenjiuno/msgreader": "1.29.0",
     "htmlparser2": "^12.0.0",
     "mammoth": "^1.13.0",
-    "pdfjs-dist": "6.3.289",
-    "postal-mime": "4.1.4",
+    "pdfjs-dist": "6.5.438",
+    "postal-mime": "4.3.0",
     "word-extractor": "1.0.4"
   }
 }

@@ -119,9 +119,10 @@ function afterProlog(head) {
   }
 }
 
-// A FictionBook document: its root element after the prolog.
+// A FictionBook root element or DOCTYPE name in the probe.
 export function looksLikeFb2(head) {
-  return /^<(?:[\w.-]+:)?FictionBook[\s>/]/.test(afterProlog(head));
+  const prolog = afterProlog(head);
+  return /^<(?:[\w.-]+:)?FictionBook[\s>/]/.test(prolog) || /^<!DOCTYPE[ \t\r\n]+FictionBook(?=[ \t\r\n\[>]|$)/.test(prolog);
 }
 
 const ascii = (head, off, s) => head.length >= off + s.length && head.toString('latin1', off, off + s.length) === s;

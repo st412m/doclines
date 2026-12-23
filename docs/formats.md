@@ -198,7 +198,8 @@ page's style; frames, text boxes and tables (one row per line); speaker notes fr
 ## FictionBook (`fb2`)
 
 - FB2, or a ZIP holding exactly one `.fb2` file. Charset: BOM, then the XML
-  declaration (often `windows-1251`), then UTF-8.
+  declaration (often `windows-1251`), then UTF-8. A leading DOCTYPE naming
+  `FictionBook` also identifies the format.
 - First lines: book title and authors from `title-info`.
 - Each top-level `section` of the main body: `--- chapter N: <title> ---`; a section
   without a title: `--- chapter N ---`.

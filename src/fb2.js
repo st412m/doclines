@@ -4,6 +4,7 @@
 // poems (stanza lines), citations, epigraphs, text authors, empty lines and tables
 // (row by row); note references and binary data (images) are skipped. Also FB2 in a
 // ZIP that holds just that file. Charset: BOM, else the XML declaration, else UTF-8.
+import { stripDoctype } from './doctype.js';
 import { markerLabel } from './normalize.js';
 import { joinCells } from './sheet.js';
 import { decodeXml, parseXml } from './xml.js';
@@ -70,7 +71,7 @@ export function extractFb2(buf, ctx) {
     if (!bytes) throw new Error('no FB2 entry');
   }
   const { text, charset } = decodeXml(bytes, ctx.name);
-  const doc = parseXml(text);
+  const doc = parseXml(stripDoctype(text));
   const book = (doc.children ?? []).find((c) => el(c, 'FictionBook'));
   if (!book) throw new Error('no FictionBook root');
   const info = first(first(book, 'description'), 'title-info');

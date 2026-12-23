@@ -336,7 +336,7 @@ test('package.json: ESM, engines, bin, files, exact pins', () => {
   assert.equal(PKG.engines.node, '>=22.17');
   assert.deepEqual(PKG.bin, { doclines: 'src/cli.js' });
   assert.deepEqual(PKG.files, ['src/', 'README.md', 'CHANGELOG.md', 'LICENSE', 'NOTICE']);
-  assert.equal(PKG.dependencies['pdfjs-dist'], '6.3.289');
+  assert.equal(PKG.dependencies['pdfjs-dist'], '6.5.438');
   assert.equal(PKG.dependencies['word-extractor'], '1.0.4');
   assert.equal(PKG.license, 'MIT');
   assert.equal(PKG.author, 'st412m');

@@ -9,8 +9,12 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { extract, extractInWorker } from '../src/extract.js';
-import { patchWorkerSource, softHyphenWarning } from '../src/keep-soft-hyphen.js';
+import { patchWorkerSource, softHyphen, softHyphenWarning } from '../src/keep-soft-hyphen.js';
+import { extractPdf } from '../src/pdf.js';
 import { tmpDir } from './helpers.js';
+
+const PDFJS_VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).dependencies['pdfjs-dist'];
+const UNPATCHED_WARNING = `pdfjs ${PDFJS_VERSION} not patched for soft hyphens; words broken at line ends stay split`;
 
 // A one-page PDF: Helvetica with a ToUnicode CMap (printable ASCII as is, 0xAD → U+00AD).
 // `lines`: per line, the text runs drawn with Tj (latin1; "\xad" is the soft hyphen).
@@ -46,19 +50,22 @@ function makePdf(lines) {
   return Buffer.from(out, 'latin1');
 }
 
-test('a soft hyphen drawn at a PDF line end joins the word; a hard hyphen stays; a mid-line one is dropped', async () => {
+test('a soft hyphen drawn at a PDF line end joins the word; a hard hyphen stays; a mid-line one is dropped', async (t) => {
   const d = tmpDir();
   const file = path.join(d, 'soft.pdf');
-  fs.writeFileSync(
-    file,
-    makePdf([
-      ['We plani', '\xad'],
-      ['ruem to simplify the access for companies'],
-      ['north-'],
-      ['west of the region and further on'],
-      ['in the mid\xaddle of a line, nothing else'],
-    ]),
-  );
+  const bytes = makePdf([
+    ['We plani', '\xad'],
+    ['ruem to simplify the access for companies'],
+    ['north-'],
+    ['west of the region and further on'],
+    ['in the mid\xaddle of a line, nothing else'],
+  ]);
+  const raw = await extractPdf(bytes, 'soft.pdf');
+  assert.equal(softHyphen.patched, true);
+  assert.equal(raw.warning, null);
+  t.diagnostic(`pdfjs ${PDFJS_VERSION}: softHyphen.patched=${softHyphen.patched}`);
+
+  fs.writeFileSync(file, bytes);
   const r = await extract(file);
   assert.deepEqual(r.lines, ['We planiruem', 'to simplify the access for companies', 'north-', 'west of the region and further on', 'in the middle of a line, nothing else']);
 });
@@ -75,9 +82,8 @@ test('the hook keeps only U+00AD of the Cf glyphs pdfjs drops, and the installed
 // ---- the warning when the patch is missing ----
 
 test('warning text: when pdfjs code was seen but not patched, or hooks are missing; never otherwise', () => {
-  const msg = /^pdfjs 6\.3\.289 not patched for soft hyphens; words broken at line ends stay split$/;
-  assert.match(softHyphenWarning({ hooks: true, seen: true, patched: false }), msg);
-  assert.match(softHyphenWarning({ hooks: false, seen: false, patched: false }), msg);
+  assert.equal(softHyphenWarning({ hooks: true, seen: true, patched: false }), UNPATCHED_WARNING);
+  assert.equal(softHyphenWarning({ hooks: false, seen: false, patched: false }), UNPATCHED_WARNING);
   assert.equal(softHyphenWarning({ hooks: true, seen: true, patched: true }), null);
   assert.equal(softHyphenWarning({ hooks: true, seen: false, patched: false }), null);
 });
@@ -102,7 +108,7 @@ test('a pdfjs source without the expected line: extraction still works, the warn
   assert.equal(r.status, 0, r.stderr);
   const out = JSON.parse(r.stdout);
   assert.equal(out.pages, 1);
-  assert.match(out.warning, /^pdfjs 6\.3\.289 not patched for soft hyphens; words broken at line ends stay split$/);
+  assert.equal(out.warning, UNPATCHED_WARNING);
 });
 
 test('the patched pdfjs gives no warning; a worker warning comes back in result.warnings, never printed', async () => {

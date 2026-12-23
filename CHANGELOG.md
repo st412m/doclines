@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3 — 2026-12-23
+
+- FB2: detect FictionBook files with a DOCTYPE and skip the declaration before extracting text.
+- Updated `@kenjiuno/msgreader` to 1.29.0, `postal-mime` to 4.3.0, `mammoth` to 1.13.1, `pdfjs-dist` to 6.5.438 and `domutils` to 4.1.2.
+
 ## 0.1.2 — 2026-12-17
 
 - HTML, EPUB chapters and mail: a DOCTYPE with an internal subset
